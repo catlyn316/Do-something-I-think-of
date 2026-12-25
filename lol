@@ -328,7 +328,7 @@ Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 10)
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -60, 1, 0)
 title.BackgroundTransparency = 1
-title.Text = "🎮 貓玲的全能控制器 v2.8"
+title.Text = "🎮 貓玲的全能控制器 v3.0"
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1241,7 +1241,8 @@ local function saveState()
     for name, box in pairs(inputs) do texts[name] = box.Text end
     pcall(function()
         writefile(SAVE_FILE, HttpService:JSONEncode({
-            time = os.time(), toggles = toggles, texts = texts, noclipMode = noclipMode
+            time = os.time(), toggles = toggles, texts = texts, noclipMode = noclipMode,
+            hubQueued = genv.MaolingHubQueued == true
         }))
     end)
 end
@@ -1269,6 +1270,21 @@ local function restoreState()
 
     mainFrame.Visible = false
     miniFrame.Visible = true
+
+    -- 總控不會自己啟動時，代替它開 Shiftlock 和 Freecam
+    if not data.hubQueued then
+        for _, url in ipairs({
+            "https://raw.githubusercontent.com/catlyn316/Shiftlock-wsjp/refs/heads/main/Mix",
+            "https://raw.githubusercontent.com/catlyn316/Freecam-script/refs/heads/main/Fc"
+        }) do
+            task.spawn(function()
+                local loaded, err = pcall(function()
+                    loadstring(game:HttpGet(url))()
+                end)
+                if not loaded then warn("腳本載入失敗: " .. url .. " " .. tostring(err)) end
+            end)
+        end
+    end
 
     for name, text in pairs(data.texts) do
         if inputs[name] then inputs[name].Text = text end
