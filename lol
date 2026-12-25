@@ -13,6 +13,8 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 
 -- 防止重複執行
+local genv = getgenv and getgenv() or _G
+if genv.MaolingLolGui and genv.MaolingLolGui.Parent then return end
 if CoreGui:FindFirstChild("SpeedJumpController") then CoreGui.SpeedJumpController:Destroy() end
 if playerGui:FindFirstChild("SpeedJumpController") then playerGui.SpeedJumpController:Destroy() end
 
@@ -307,6 +309,7 @@ local function parentUI(g)
     if not success then g.Parent = playerGui end
 end
 parentUI(screenGui)
+genv.MaolingLolGui = screenGui
 
 local mainFrame = Instance.new("Frame")
 mainFrame.Size = UDim2.new(0, 260, 0, 262)
@@ -325,7 +328,7 @@ Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 10)
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -60, 1, 0)
 title.BackgroundTransparency = 1
-title.Text = "🎮 貓玲的全能控制器 v2.7"
+title.Text = "🎮 貓玲的全能控制器 v2.8"
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -594,6 +597,12 @@ Instance.new("UICorner", statusLabel).CornerRadius = UDim.new(0, 5)
 -- 功能實作
 -- ====================
 
+local actions = {}
+local function bind(name, button, fn)
+    actions[name] = fn
+    button.MouseButton1Click:Connect(fn)
+end
+
 local function updateStatus()
     local active = {}
     if toggles.speed     then table.insert(active, "速度")   end
@@ -626,7 +635,7 @@ local function toggleUIState(btn, frame, input, isActive)
 end
 
 -- 速度
-speedButton.MouseButton1Click:Connect(function()
+bind("speed", speedButton, function()
     toggles.speed = not toggles.speed
     if toggles.speed then
         if not hasOriginalValues then getOriginalValues() end
@@ -637,7 +646,7 @@ speedButton.MouseButton1Click:Connect(function()
 end)
 
 -- 跳躍
-jumpButton.MouseButton1Click:Connect(function()
+bind("jump", jumpButton, function()
     toggles.jump = not toggles.jump
     if toggles.jump then
         if not hasOriginalValues then getOriginalValues() end
@@ -657,7 +666,7 @@ local infJumpConnection = UserInputService.JumpRequest:Connect(function()
         end
     end
 end)
-infJumpButton.MouseButton1Click:Connect(function()
+bind("infJump", infJumpButton, function()
     toggles.infJump = not toggles.infJump
     infJumpStatus.Text = toggles.infJump and "開啟" or "關閉"
     infJumpStatus.TextColor3 = toggles.infJump and Color3.fromRGB(46,125,50) or Color3.fromRGB(150,150,150)
@@ -665,7 +674,7 @@ infJumpButton.MouseButton1Click:Connect(function()
 end)
 
 -- 重力
-gravButton.MouseButton1Click:Connect(function()
+bind("gravity", gravButton, function()
     toggles.gravity = not toggles.gravity
     if toggles.gravity then
         if not hasOriginalValues then getOriginalValues() end
@@ -683,7 +692,7 @@ gravButton.MouseButton1Click:Connect(function()
 end)
 
 -- 全亮
-fullbrightButton.MouseButton1Click:Connect(function()
+bind("fullbright", fullbrightButton, function()
     toggles.fullbright = not toggles.fullbright
     if toggles.fullbright then
         local val = tonumber(fullbrightInput.Text) or 0.8
@@ -695,7 +704,7 @@ fullbrightButton.MouseButton1Click:Connect(function()
 end)
 
 -- 燈光
-brightnessButton.MouseButton1Click:Connect(function()
+bind("brightness", brightnessButton, function()
     toggles.brightness = not toggles.brightness
     if toggles.brightness then
         values.brightness = tonumber(brightnessInput.Text) or 2
@@ -705,7 +714,7 @@ brightnessButton.MouseButton1Click:Connect(function()
 end)
 
 -- 無濾鏡
-noFilterButton.MouseButton1Click:Connect(function()
+bind("noFilter", noFilterButton, function()
     toggles.noFilter = not toggles.noFilter
     if toggles.noFilter then
         noFilterStatus.Text = "開啟"
@@ -761,7 +770,7 @@ noFilterButton.MouseButton1Click:Connect(function()
 end)
 
 -- 除霧
-nofogButton.MouseButton1Click:Connect(function()
+bind("nofog", nofogButton, function()
     toggles.nofog = not toggles.nofog
     if toggles.nofog then
         nofogStatus.Text = "開啟"
@@ -799,7 +808,7 @@ end)
 --   2. MaxZoom / MinZoom 皆設為目標值，確保鏡頭立即跳到正確位置
 --      短暫等待後再把 MinZoom 改回 0，讓玩家仍可自由縮近
 -- ============================================================
-cameraDistButton.MouseButton1Click:Connect(function()
+bind("cameraDist", cameraDistButton, function()
     toggles.cameraDist = not toggles.cameraDist
 
     if toggles.cameraDist then
@@ -844,7 +853,7 @@ cameraDistButton.MouseButton1Click:Connect(function()
 end)
 
 -- 穿牆鏡頭（v2.6 更新：穿透式多次 Raycast，透明度正確）
-noclipWallButton.MouseButton1Click:Connect(function()
+bind("noclipWall", noclipWallButton, function()
     toggles.noclipWall = not toggles.noclipWall
     if toggles.noclipWall then
         values.wallTrans = tonumber(noclipWallInput.Text) or 0.8
@@ -927,7 +936,7 @@ noclipModeButton.MouseButton1Click:Connect(function()
         noclipMode = "all"; noclipModeButton.Text = "全部"
     end
 end)
-noclipButton.MouseButton1Click:Connect(function()
+bind("noclip", noclipButton, function()
     toggles.noclip = not toggles.noclip
     applyNoclip()
     if toggles.noclip then
@@ -1053,6 +1062,8 @@ floatButton.MouseButton1Click:Connect(function()
     setFloat(not toggles.platform)
 end)
 flyButton.MouseButton1Click:Connect(function() setFly(not toggles.fly) end)
+actions.platform = function() setFloat(true) end
+actions.fly = function() setFly(true) end
 
 player.CharacterAdded:Connect(function(newChar)
     if toggles.fly then startFly(newChar) end
@@ -1211,6 +1222,76 @@ closeButton.MouseButton1Click:Connect(function()
         end
     end
 end)
+
+-- ====================
+-- 跳服保存 / 還原
+-- ====================
+local SAVE_FILE = "maoling_restore.json"
+local HttpService = game:GetService("HttpService")
+local queueTeleport = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+local inputs = {
+    speed = speedInput, jump = jumpInput, gravity = gravInput,
+    fullbright = fullbrightInput, cameraDist = cameraDistInput,
+    noclipWall = noclipWallInput, brightness = brightnessInput,
+    floatSpeed = floatSpeedInput, fly = flyInput
+}
+
+local function saveState()
+    local texts = {}
+    for name, box in pairs(inputs) do texts[name] = box.Text end
+    pcall(function()
+        writefile(SAVE_FILE, HttpService:JSONEncode({
+            time = os.time(), toggles = toggles, texts = texts, noclipMode = noclipMode
+        }))
+    end)
+end
+
+-- 不論是遊戲還是玩家觸發的傳送都會進到這裡
+local teleportQueued = false
+connections.teleport = player.OnTeleport:Connect(function(state)
+    if state == Enum.TeleportState.Failed then return end
+    saveState()
+    if not teleportQueued and queueTeleport then
+        teleportQueued = true
+        queueTeleport([[if not game:IsLoaded() then game.Loaded:Wait() end loadstring(game:HttpGet('https://raw.githubusercontent.com/catlyn316/Do-something-I-think-of/refs/heads/main/lol'))()]])
+    end
+end)
+
+local function restoreState()
+    local ok, data = pcall(function()
+        if not isfile(SAVE_FILE) then return nil end
+        local saved = HttpService:JSONDecode(readfile(SAVE_FILE))
+        delfile(SAVE_FILE)
+        return saved
+    end)
+    -- 超過 2 分鐘的紀錄視為不是這次跳服留下的
+    if not ok or not data or os.time() - data.time > 120 then return end
+
+    mainFrame.Visible = false
+    miniFrame.Visible = true
+
+    for name, text in pairs(data.texts) do
+        if inputs[name] then inputs[name].Text = text end
+    end
+    values.floatSpeed = tonumber(floatSpeedInput.Text) or 1
+    if data.noclipMode == "players" then
+        noclipMode = "players"
+        noclipModeButton.Text = "僅玩家"
+    end
+
+    local char = player.Character or player.CharacterAdded:Wait()
+    char:WaitForChild("Humanoid", 10)
+    char:WaitForChild("HumanoidRootPart", 10)
+    task.wait(1)
+    getOriginalValues()
+
+    for name, on in pairs(data.toggles) do
+        if on and not toggles[name] and actions[name] then
+            task.spawn(actions[name])
+        end
+    end
+end
+task.spawn(restoreState)
 
 -- 初始化
 task.spawn(function()
