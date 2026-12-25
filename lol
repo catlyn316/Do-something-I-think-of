@@ -70,7 +70,8 @@ local values = {
     cameraDist = 15,
     brightness = 2,
     wallTrans  = 0.8,
-    floatSpeed = 1
+    floatSpeed = 1,
+    fly        = 50
 }
 
 -- 連線儲存
@@ -324,7 +325,7 @@ Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 10)
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -60, 1, 0)
 title.BackgroundTransparency = 1
-title.Text = "🎮 貓玲的全能控制器 v2.6"
+title.Text = "🎮 貓玲的全能控制器 v2.7"
 title.TextSize = 14
 title.Font = Enum.Font.GothamBold
 title.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -535,13 +536,13 @@ noclipButton.TextSize = 13
 noclipButton.Parent = noclipMainFrame
 Instance.new("UICorner", noclipButton).CornerRadius = UDim.new(0, 5)
 
-local floatToggleFrame, floatStatus, floatButton = createControlRow(page3, "飄浮:", "", "", false, 2)
+local floatToggleFrame, floatStatus, floatButton = createControlRow(page3, "飄浮:", "", "", false, 3)
 
 local floatControlFrame = Instance.new("Frame")
 floatControlFrame.Size = UDim2.new(1, 0, 0, 70)
 floatControlFrame.BackgroundColor3 = Color3.fromRGB(248, 249, 250)
 floatControlFrame.Visible = false
-floatControlFrame.LayoutOrder = 3
+floatControlFrame.LayoutOrder = 4
 floatControlFrame.Parent = page3
 Instance.new("UICorner", floatControlFrame).CornerRadius = UDim.new(0, 6)
 
@@ -598,6 +599,7 @@ local function updateStatus()
     if toggles.speed     then table.insert(active, "速度")   end
     if toggles.fullbright then table.insert(active, "全亮")  end
     if toggles.noclip    then table.insert(active, "穿牆")   end
+    if toggles.fly       then table.insert(active, "飛行")   end
     if toggles.noFilter  then table.insert(active, "無濾鏡") end
     if #active > 0 then
         statusLabel.Text = "✅ " .. table.concat(active, " | ")
@@ -970,8 +972,53 @@ local function movePlatform(amount)
     end
 end
 
-floatButton.MouseButton1Click:Connect(function()
-    toggles.platform = not toggles.platform
+-- ====================
+-- 飛行
+-- ====================
+local flyFrame, flyInput, flyButton = createControlRow(page3, "飛行:", "50", "50", true, 2)
+local flyMover, flyAttachment
+
+local function stopFly()
+    if connections.fly then connections.fly:Disconnect(); connections.fly = nil end
+    if flyMover then flyMover:Destroy(); flyMover = nil end
+    if flyAttachment then flyAttachment:Destroy(); flyAttachment = nil end
+    isUpButtonPressed, isDownButtonPressed = false, false
+end
+
+local function startFly(char)
+    stopFly()
+    char = char or player.Character
+    if not char then return end
+    local hrp = char:WaitForChild("HumanoidRootPart", 10)
+    local hum = char:WaitForChild("Humanoid", 10)
+    if not hrp or not hum then return end
+
+    flyAttachment = Instance.new("Attachment")
+    flyAttachment.Parent = hrp
+    flyMover = Instance.new("LinearVelocity")
+    flyMover.Attachment0 = flyAttachment
+    flyMover.RelativeTo = Enum.ActuatorRelativeTo.World
+    flyMover.MaxForce = math.huge
+    flyMover.VectorVelocity = Vector3.zero
+    flyMover.Parent = hrp
+
+    connections.fly = RunService.RenderStepped:Connect(function()
+        local cam = Workspace.CurrentCamera
+        if not cam or not flyMover then return end
+        local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
+        local flatRight = Vector3.new(right.X, 0, right.Z).Unit
+        local flatLook = Vector3.yAxis:Cross(flatRight)
+        -- 搖桿/WASD 往前就朝鏡頭方向飛
+        local move = hum.MoveDirection
+        local dir = look * move:Dot(flatLook) + right * move:Dot(flatRight)
+        if isUpButtonPressed or UserInputService:IsKeyDown(Enum.KeyCode.Space) then dir += Vector3.yAxis end
+        if isDownButtonPressed or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then dir -= Vector3.yAxis end
+        flyMover.VectorVelocity = dir * values.fly
+    end)
+end
+
+local function setFloat(on)
+    toggles.platform = on
     if toggles.platform then
         floatButton.Text = "解除"; floatButton.BackgroundColor3 = Color3.fromRGB(244, 67, 54)
         floatStatus.Text = "開啟"; floatStatus.TextColor3 = Color3.fromRGB(46, 125, 50)
@@ -982,10 +1029,33 @@ floatButton.MouseButton1Click:Connect(function()
         floatButton.Text = "啟動"; floatButton.BackgroundColor3 = Color3.fromRGB(76, 175, 80)
         floatStatus.Text = "關閉"; floatStatus.TextColor3 = Color3.fromRGB(150, 150, 150)
         floatToggleFrame.BackgroundColor3 = Color3.fromRGB(248, 249, 250)
-        floatControlFrame.Visible = false
-        if platform then platform:Destroy() end
+        floatControlFrame.Visible = toggles.fly == true
+        if platform then platform:Destroy(); platform = nil end
     end
     updateStatus()
+end
+
+local function setFly(on)
+    if on and toggles.platform then setFloat(false) end  -- 兩者不能同時開
+    toggles.fly = on
+    if on then
+        values.fly = tonumber(flyInput.Text) or 50
+        startFly()
+    else
+        stopFly()
+    end
+    floatControlFrame.Visible = on or toggles.platform
+    toggleUIState(flyButton, flyFrame, flyInput, on)
+end
+
+floatButton.MouseButton1Click:Connect(function()
+    if not toggles.platform and toggles.fly then setFly(false) end
+    setFloat(not toggles.platform)
+end)
+flyButton.MouseButton1Click:Connect(function() setFly(not toggles.fly) end)
+
+player.CharacterAdded:Connect(function(newChar)
+    if toggles.fly then startFly(newChar) end
 end)
 
 floatUpButton.MouseButton1Down:Connect(function()   isUpButtonPressed   = true  end)
@@ -1090,6 +1160,8 @@ expandButton.MouseButton1Click:Connect(function()   miniFrame.Visible = false; m
 -- 關閉按鈕：完整還原所有設定
 closeButton.MouseButton1Click:Connect(function()
     screenGui:Destroy()
+    toggles.fly = false
+    stopFly()
     for _, v in pairs(connections) do if v then v:Disconnect() end end
 
     -- 還原光照
