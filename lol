@@ -495,7 +495,7 @@ local fullbrightFrame,  fullbrightInput,  fullbrightButton  = createControlRow(p
 local cameraDistFrame,  cameraDistInput,  cameraDistButton  = createControlRow(page2, "鏡頭距離:", "80",  "80",  true,  2)
 local nofogFrame,       nofogStatus,      nofogButton       = createControlRow(page2, "除霧:",    "",    "",    false, 3)
 local noFilterFrame,    noFilterStatus,   noFilterButton    = createControlRow(page2, "無濾鏡:",  "",    "",    false, 4)
-local noclipWallFrame,  noclipWallInput,  noclipWallButton  = createControlRow(page2, "穿牆鏡頭:", "0.8", "0.8", true,  5)
+local noclipWallFrame,  noclipWallInput,  noclipWallButton  = createControlRow(page2, "透視:", "0.8", "0.8", true,  5)
 local brightnessFrame,  brightnessInput,  brightnessButton  = createControlRow(page2, "燈光:",    "2",   "2",   true,  6)
 
 -- 頁面 3
@@ -852,78 +852,44 @@ bind("cameraDist", cameraDistButton, function()
     toggleUIState(cameraDistButton, cameraDistFrame, cameraDistInput, toggles.cameraDist)
 end)
 
--- 穿牆鏡頭（v2.6 更新：穿透式多次 Raycast，透明度正確）
+-- 透視：整張地圖半透明（只改本機顯示）
+local xrayParts = {}
+
+local function isCharacterPart(part)
+    local model = part:FindFirstAncestorOfClass("Model")
+    while model do
+        if model:FindFirstChildOfClass("Humanoid") then return true end
+        model = model:FindFirstAncestorOfClass("Model")
+    end
+    return false
+end
+
+local function xrayPart(part)
+    if part:IsA("BasePart") and not isCharacterPart(part) then
+        xrayParts[part] = true
+        part.LocalTransparencyModifier = values.wallTrans
+    end
+end
+
+local function clearXray()
+    for part in pairs(xrayParts) do
+        part.LocalTransparencyModifier = 0
+    end
+    xrayParts = {}
+end
+
 bind("noclipWall", noclipWallButton, function()
     toggles.noclipWall = not toggles.noclipWall
+    if connections.noclipWall then connections.noclipWall:Disconnect() end
     if toggles.noclipWall then
-        values.wallTrans = tonumber(noclipWallInput.Text) or 0.8
-
-        if connections.noclipWall then connections.noclipWall:Disconnect() end
-        connections.noclipWall = RunService.RenderStepped:Connect(function()
-            local cam  = Workspace.CurrentCamera
-            local char = player.Character
-            if not char then return end
-            local head = char:FindFirstChild("Head")
-            if not head then return end
-
-            local camPos  = cam.CFrame.Position
-            local headPos = head.Position
-            local direction = camPos - headPos
-            local distance  = direction.Magnitude
-
-            -- 收集這一幀被遮擋的物件
-            local hitThisFrame = {}
-
-            -- 穿透式連續 Raycast：找出頭到鏡頭之間所有障礙物
-            local origin      = headPos
-            local remaining   = distance
-            local tempExclude = {char}
-
-            while remaining > 0.1 do
-                local params = RaycastParams.new()
-                params.FilterDescendantsInstances = tempExclude
-                params.FilterType = Enum.RaycastFilterType.Exclude
-
-                local result = Workspace:Raycast(origin, direction.Unit * remaining, params)
-                if not result then break end
-
-                local part = result.Instance
-                if part:IsA("BasePart") then
-                    hitThisFrame[part] = true
-                    -- 只在第一次遇到時備份原始透明度
-                    if not transparencyCache[part] then
-                        transparencyCache[part] = part.Transparency
-                    end
-                    part.Transparency = values.wallTrans
-                    table.insert(tempExclude, part)
-                end
-
-                remaining = (camPos - result.Position).Magnitude
-                origin    = result.Position
-            end
-
-            -- 還原這一幀不再被遮擋的物件
-            for part, originalTrans in pairs(transparencyCache) do
-                if not hitThisFrame[part] then
-                    if part and part.Parent then
-                        part.Transparency = originalTrans
-                    end
-                    transparencyCache[part] = nil
-                end
-            end
-        end)
-
-        player.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam
-    else
-        if connections.noclipWall then connections.noclipWall:Disconnect() end
-        -- 還原所有已快取物件的透明度
-        for part, originalTrans in pairs(transparencyCache) do
-            if part and part.Parent then
-                part.Transparency = originalTrans
-            end
+        values.wallTrans = math.clamp(tonumber(noclipWallInput.Text) or 0.8, 0, 1)
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            xrayPart(obj)
         end
-        transparencyCache = {}
-        player.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Zoom
+        -- 之後才載入的地圖物件也套用
+        connections.noclipWall = Workspace.DescendantAdded:Connect(xrayPart)
+    else
+        clearXray()
     end
     toggleUIState(noclipWallButton, noclipWallFrame, noclipWallInput, toggles.noclipWall)
 end)
@@ -1174,6 +1140,7 @@ closeButton.MouseButton1Click:Connect(function()
     toggles.fly = false
     stopFly()
     for _, v in pairs(connections) do if v then v:Disconnect() end end
+    clearXray()
 
     -- 還原光照
     Lighting.Ambient           = trueLightingBackup.Ambient
